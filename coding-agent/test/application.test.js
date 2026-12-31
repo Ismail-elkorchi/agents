@@ -255,7 +255,7 @@ test(
   async (t) => {
     const text = 'Change intent: explain first. Unresolved: verify repository guidance.';
     const provider = await scriptedOllama([
-      toolResponse('context_save_and_activate', {
+      toolResponse('context_transition', {
         operations: [{ kind: 'create', text }], reason: 'Preserve the current interpretation.'
       }),
       finalResponse('Explained.'),

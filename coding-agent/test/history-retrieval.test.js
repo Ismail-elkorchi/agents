@@ -12,26 +12,35 @@ test('bounded history retrieval and invalid read budgets let Coding Agent contin
     }];
     const provider = await offlineCodex(t, (request) => {
       attempts++;
+      const outputs = request.input.filter((item) => item.type === 'function_call_output');
       if (attempts === 1)
         return call('read', 'read_files', { files: [{ path: 'source.txt' }] });
-      if (attempts === 2) return call('search', 'history_search', {
+      if (attempts === 2)
+        return call('discover', 'tool_catalog_discover', { query: 'history_search' });
+      if (attempts === 3) {
+        const discovered = JSON.parse(outputs.find((item) => item.call_id === 'discover').output);
+        const reference = discovered.items.find((item) => item.name === 'history_search').reference;
+        return call('select', 'tool_catalog_select', {
+          references: [reference], expectedSelectionRevision: discovered.selectionRevision
+        });
+      }
+      if (attempts === 4) return call('search', 'history_search', {
         query: 'needle', filter: { sourceType: 'observation' }, limit: 2, maxBytes: 2200
       });
-      const outputs = request.input.filter((item) => item.type === 'function_call_output');
-      if (attempts === 3) {
+      if (attempts === 5) {
         const search = outputs.find((item) => item.call_id === 'search');
         assert.match(search.output, /needle/);
         assert.match(search.output, /"truncated":true/);
         assert.doesNotMatch(search.output, /cannot fit one source reference/);
         return call('invalid-budget', 'history_search', { query: 'needle', maxBytes: 1 });
       }
-      if (attempts === 4) {
+      if (attempts === 6) {
         const failure = outputs.find((item) => item.call_id === 'invalid-budget');
         assert.match(failure.output, /invalid_arguments/);
         assert.match(failure.output, /requiredBytes/);
         return 'Inspection complete; the insufficient read budget was handled.';
       }
-      assert.equal(attempts, 5);
+      assert.equal(attempts, 7);
       return 'Ready for another request.';
     });
     const fixture = await createWorkspace({
@@ -56,11 +65,11 @@ test('bounded history retrieval and invalid read budgets let Coding Agent contin
     const submitted = await application.submit({ task: 'Inspect the source and retrieve its original history.' });
     const result = await submitted.completion;
     assert.equal(result.terminal?.executionStatus, 'completed', JSON.stringify(result));
-    assert.equal(attempts, 4);
-    assert.equal(observations.length, 3);
-    assert.equal(observations[1].kind, 'result');
-    assert.equal(observations[2].kind, 'failure');
-    assert.equal(observations[2].execution.state, 'settled');
+    assert.equal(attempts, 6);
+    assert.equal(observations.length, 5);
+    assert.equal(observations[3].kind, 'result');
+    assert.equal(observations[4].kind, 'failure');
+    assert.equal(observations[4].execution.state, 'settled');
     const next = await application.submit({ task: 'Continue.' });
     assert.equal(next.kind, 'started');
     assert.equal((await next.completion).terminal.executionStatus, 'completed');

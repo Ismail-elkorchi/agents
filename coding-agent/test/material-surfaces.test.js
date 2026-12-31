@@ -11,7 +11,7 @@ test('coding host scopes are independent of workspace mode and use the public RP
   const materials = { repository: new InMemoryMaterialRepository(), artifacts: new InMemoryArtifactRepository(),
     grants: new InMemoryMaterialGrantProvider([{ owner, revision: 'grant-1', read: true, write: true }]) };
   const provider = await scriptedOllama([
-    toolResponse('context_state_save', { owner, operations: [{ kind: 'create', text: 'The user prefers small reviewable changes.', subject: { personId: 'coder-1' } }] }),
+    toolResponse('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'create', text: 'The user prefers small reviewable changes.', subject: { personId: 'coder-1' } }] }),
     finalResponse('Preference recorded.')
   ]);
   const f = await createWorkspace({ endpoint: provider.endpoint, tools: ['read_files'], checks: [], maxOutputTokens: 1024 });

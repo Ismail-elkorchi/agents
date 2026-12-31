@@ -257,7 +257,7 @@ test(
     const f = await fixture('Original document.\n', {
       mode: 'review',
       responses: [
-        toolCall('context_save_and_activate', {
+        toolCall('context_transition', {
           operations: [{ kind: 'create', text }], reason: 'Preserve the current interpretation.'
         }),
         'Reviewed.',

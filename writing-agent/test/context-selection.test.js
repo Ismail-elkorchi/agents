@@ -55,7 +55,7 @@ test('history_latest retrieves recent user contributions after a fresh context s
   { skip: process.platform !== 'linux', timeout: 30_000 }, async t => {
     const f = await fixture('', { mode: 'review', responses: [
       'First answer.',
-      toolCall('context_save_and_activate', { renewal: true, retain: [], operations: [{ kind: 'create', text: 'Recover recent original user instructions.' }], reason: 'Recover original history in fresh inference.' }),
+      toolCall('context_transition', { renewal: true, retain: [], operations: [{ kind: 'create', text: 'Recover recent original user instructions.' }], reason: 'Recover original history in fresh inference.' }),
       toolCall('history_latest', { limit: 10, maxBytes: 8192 }),
       request => {
         const latest = request.messages.filter(item => item.role === 'tool').at(-1);
@@ -78,7 +78,7 @@ test('activating the same exact narrative revision preserves the context window'
     let selected;
     const operations = [{ kind: 'create', text: 'Preserve the author’s uncertainty.' }];
     const f = await fixture('', { mode: 'review', responses: [
-      toolCall('context_save_and_activate', { operations, reason: 'Record the current editorial interpretation.' }),
+      toolCall('context_transition', { operations, reason: 'Record the current editorial interpretation.' }),
       'State recorded.',
       () => toolCall('context_transition', { sessionState: selected, reason: 'Keep the same editorial interpretation.' }),
       'State unchanged.'

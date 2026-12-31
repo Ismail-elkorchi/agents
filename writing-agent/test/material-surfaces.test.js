@@ -13,7 +13,7 @@ const materialHost = () => ({ repository: new InMemoryMaterialRepository(), arti
 
 test('writing RPC exposes current material truth across correction, mode change, restart and revocation', { skip: process.platform !== 'linux', timeout: 30000 }, async t => {
   const materials = materialHost();
-  const f = await fixture('', { responses: [toolCall('context_state_save', { owner, operations: [{ kind: 'create', text: 'The audience is technical.' }] }), 'Saved.' ] });
+  const f = await fixture('', { responses: [toolCall('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'create', text: 'The audience is technical.' }] }), 'Saved.' ] });
   await f.application.close();
   let app = await openWritingApplication({ rootDirectory: f.root, stateRoot: f.stateRoot, mode: 'review',
     configuration: { provider: f.provider, model: 'writing-test', materials } });
@@ -29,7 +29,7 @@ test('writing RPC exposes current material truth across correction, mode change,
   assert.equal((await methods['material.read'].invoke({ ref })).text, 'The audience is technical.');
   const sessionId = app.state().sessionId;
   await assert.rejects(methods['material.correct'].invoke({ sessionId: 'old-session', ref, text: 'Wrong session' }), /session changed/);
-  f.provider.responses.push(toolCall('context_state_save', { owner, operations: [{ kind: 'replace', itemId, expectedRevisionId: revisionId, text: 'The audience is a general readership.' }] }), 'Audience corrected.');
+  f.provider.responses.push(toolCall('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'replace', itemId, expectedRevisionId: revisionId, text: 'The audience is a general readership.' }] }), 'Audience corrected.');
   let unsubscribe;
   const correctionFinished = new Promise((resolve, reject) => {
     unsubscribe = app.subscribe(event => {
@@ -113,7 +113,7 @@ test('writing participants cannot inherit material scopes or skill sources throu
 
 test('an active RPC correction fences older material writes before the next dependent action', { skip: process.platform !== 'linux', timeout: 30000 }, async t => {
   const materials = materialHost();
-  const f = await fixture('', { responses: [toolCall('context_state_save', { owner, operations: [{ kind: 'create', text: 'The event is on Thursday.' }] }), 'Saved.'] });
+  const f = await fixture('', { responses: [toolCall('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'create', text: 'The event is on Thursday.' }] }), 'Saved.'] });
   await f.application.close();
   const app = await openWritingApplication({ rootDirectory: f.root, stateRoot: f.stateRoot, mode: 'review',
     configuration: { provider: f.provider, model: 'writing-test', materials } });
@@ -132,7 +132,7 @@ test('an active RPC correction fences older material writes before the next depe
     staleWasPublished ||= (await app.materialService().read({ owner, itemId: current.itemId, revisionId: current.revisionId })).text === 'Stale Thursday assumption.';
     if (!corrected && JSON.stringify(request.messages).includes('Latest corrected date: Friday')) {
       corrected = true;
-      return toolCall('context_state_save', { owner, operations: [{ kind: 'replace', itemId: ref.itemId, expectedRevisionId: current.revisionId, text: 'The event is on Friday.' }] });
+      return toolCall('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'replace', itemId: ref.itemId, expectedRevisionId: current.revisionId, text: 'The event is on Friday.' }] });
     }
     return 'Reviewed the current date.';
   };
@@ -144,7 +144,7 @@ test('an active RPC correction fences older material writes before the next depe
   t.after(unsubscribe);
   const correction = await methods['material.correct'].invoke({ sessionId: app.state().sessionId, ref, text: 'Latest corrected date: Friday' });
   assert.equal(correction.status, 'correction_submitted');
-  release(toolCall('context_state_save', { owner, operations: [{ kind: 'replace', itemId: ref.itemId, expectedRevisionId: ref.revisionId, text: 'Stale Thursday assumption.' }] }));
+  release(toolCall('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'replace', itemId: ref.itemId, expectedRevisionId: ref.revisionId, text: 'Stale Thursday assumption.' }] }));
   const result = await active.completion;
   assert.equal(result.terminal?.executionStatus, 'completed', JSON.stringify({ result, diagnostics: (await app.readSession()).toolDiagnostics }));
   while (!completedRuns.includes(correction.submission.runId)) {
@@ -158,7 +158,7 @@ test('an active RPC correction fences older material writes before the next depe
 });
 
 test('session-local material controls work without a shared-scope host and preserve revocation after restart', { skip: process.platform !== 'linux', timeout: 30000 }, async t => {
-  const f = await fixture('', { responses: [toolCall('context_state_save', { operations: [{ kind: 'create', text: 'The current draft needs source review.' }] }), 'Saved.'] });
+  const f = await fixture('', { responses: [toolCall('context_transition', { reason: 'Save narrative state.', saveOnly: true, operations: [{ kind: 'create', text: 'The current draft needs source review.' }] }), 'Saved.'] });
   let app = f.application;
   t.after(async () => { await app.close(); await f.close(); });
   await app.start();
@@ -186,7 +186,7 @@ test('session-local material controls work without a shared-scope host and prese
 
 test('correction refuses a run that ended during exact target inspection', { skip: process.platform !== 'linux', timeout: 30000 }, async t => {
   const materials = materialHost();
-  const f = await fixture('', { responses: [toolCall('context_state_save', { owner, operations: [{ kind: 'create', text: 'An inspected preference.' }] }), 'Saved.'] });
+  const f = await fixture('', { responses: [toolCall('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'create', text: 'An inspected preference.' }] }), 'Saved.'] });
   await f.application.close();
   const app = await openWritingApplication({ rootDirectory: f.root, stateRoot: f.stateRoot, mode: 'review', configuration: { provider: f.provider, model: 'writing-test', materials } });
   t.after(async () => { await app.close(); await f.close(); });

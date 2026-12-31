@@ -5,7 +5,7 @@ import { createProgrammaticTool } from '@agent-core/tools-programmatic';
 import { createQuickJSProgramRunner } from '@agent-core/tools-programmatic/node';
 import { createConfiguredWebTools } from '@agent-core/tools-web/node';
 import { createConfiguredMcpSources } from '@agent-core/tools-mcp/node';
-import { ToolCatalog, type CompiledToolDefinition } from '@agent-core/tools';
+import { ToolCatalog, createToolCatalogSource, type CompiledToolDefinition } from '@agent-core/tools';
 import type { ProgramLimits } from '@agent-core/tools-programmatic';
 import type { WebConfiguration } from '@agent-core/tools-web';
 import type { NodeMcpConfiguration } from '@agent-core/tools-mcp/node';
@@ -133,6 +133,7 @@ interface CodingParticipantOptions extends CodingSessionOptions {
 
 const catalogControls = ['tool_catalog_discover', 'tool_catalog_select'];
 const observerTools = ['collaboration_inspect', 'collaboration_result', 'collaboration_send', 'collaboration_wait', ...catalogControls];
+const coreSessionTools = new Set(['context_inspect', 'context_transition']);
 
 /** Host-owned collaboration shares execution resources, never a provider conversation. */
 export async function createCodingSession(options: CodingSessionOptions) {
@@ -477,10 +478,19 @@ async function composeCodingSession(options: CodingParticipantOptions) {
     const collaborationNames = new Set(collaborationTools.map(tool => tool.name));
     const tools = Object.freeze([...ordinaryTools, ...collaborationTools]
       .filter(tool => options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.name)));
-    const deferred = tools.filter(tool => collaborationNames.has(tool.name) && tool.name !== 'collaboration_inspect');
+    const deferredCollaboration = tools.filter(tool => collaborationNames.has(tool.name) && tool.name !== 'collaboration_inspect');
+    const deferredSession = tools.filter(tool => sessionToolNames.has(tool.name) && !coreSessionTools.has(tool.name));
+    const deferred = [...deferredCollaboration, ...deferredSession];
     const toolCatalog = new ToolCatalog({ tools: tools.filter(tool => !deferred.includes(tool)),
       selectionStore: new SessionToolCatalogSelectionStore(sessions, session),
-      sources: [...(deferred.length ? [createCollaborationToolSource(deferred)] : []), ...(configuredMcp?.sources ?? [])] });
+      sources: [
+        ...(deferredSession.length
+          ? [createToolCatalogSource({ sourceId: 'coding-agent/session-tools',
+              bindingRevision: 'coding-agent/session-tools@1', tools: deferredSession })]
+          : []),
+        ...(deferredCollaboration.length ? [createCollaborationToolSource(deferredCollaboration)] : []),
+        ...(configuredMcp?.sources ?? [])
+      ] });
     const resources = commandExecutionResources(commandSupervisor, { kind: 'owner', ownerId });
     const toolPolicy: ToolPolicy = { allowedRisks: ['read', 'write', 'destructive', 'execute', ...(options.webTools || options.mcpTools ? ['network' as const] : [])] };
     const sessionOptions: AgentSessionOptions = {
