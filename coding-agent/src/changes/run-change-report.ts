@@ -120,7 +120,7 @@ export async function readRunChangeReport(
         sequences: [...new Set([...origin.sequences, ...source.sequences, ...destination.sequences])].sort((a, b) => a - b)
       }),
       kind: 'moved', destinationPath,
-      destinationAbsolutePath: workspacePath(workspaceRoot, destinationPath)
+      destinationAbsolutePath: path.resolve(workspaceRoot, destinationPath)
     }));
     changes.delete(destinationPath);
   }
@@ -161,17 +161,13 @@ function foldPath(paths: Map<string, FoldedPath>, filePath: string,
 function workspaceChange(workspaceRoot: string, filePath: string, folded: FoldedPath): WorkspaceChange {
   const { before, after } = folded;
   return Object.freeze({
-    path: filePath, absolutePath: workspacePath(workspaceRoot, filePath),
+    path: filePath, absolutePath: path.resolve(workspaceRoot, filePath),
     kind: before.kind === 'absent' && after.kind === 'present' ? 'added'
       : before.kind === 'present' && after.kind === 'absent' ? 'deleted' : 'modified',
     before, after,
     receiptSequences: Object.freeze([...folded.sequences]),
     state: before.kind === 'unknown' || after.kind === 'unknown' ? 'uncertain' : 'changed'
   });
-}
-
-function workspacePath(workspaceRoot: string, relativePath: string): string {
-  return path.join(workspaceRoot, ...relativePath.split('/'));
 }
 
 /** Retrieves the exact patch inputs identified by structured mutation receipts. */

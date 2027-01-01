@@ -171,3 +171,9 @@ test('a later observed update resolves contents at the moved destination without
   assert.equal(result.changes[0].after.sha256, hash('c'));
   assert.deepEqual(result.changes[0].receiptSequences, [2, 4, 6]);
 });
+
+test('host changes preserve absolute paths outside the starting directory', async () => {
+  const moved = await report(file('move', 'a', 'a', { path: '/other/a.txt', destinationPath: '/other/b.txt' }));
+  assert.equal(moved.changes[0].absolutePath, '/other/a.txt');
+  assert.equal(moved.changes[0].destinationAbsolutePath, '/other/b.txt');
+});

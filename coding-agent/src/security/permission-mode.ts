@@ -6,7 +6,7 @@ export interface CodingAuthority {
   readonly verificationCommands: boolean;
   readonly permissions: {
     readonly mode: CodingPermissionMode;
-    readonly workspaceRead: 'root_bound';
+    readonly workspaceRead: 'root_bound' | 'host';
     readonly workspaceWrite: 'denied' | 'structured';
     readonly commandExecution: 'denied' | 'host';
     readonly network: 'denied' | 'configured_tools' | 'host';
@@ -57,7 +57,7 @@ export function resolveCodingAuthority(input: {
     verificationCommands,
     permissions: Object.freeze({
       mode,
-      workspaceRead: 'root_bound',
+      workspaceRead: mode === 'full_host' ? 'host' : 'root_bound',
       workspaceWrite: mode === 'read_only' ? 'denied' : 'structured',
       commandExecution: mode === 'read_only' ? 'denied' : 'host',
       network: mode === 'full_host' ? 'host' : input.configuredNetworkTools ? 'configured_tools' : 'denied',

@@ -163,7 +163,7 @@ export const INTERACTIVE_COMMAND_REGISTRY = {
     { value: 'read_only', description: 'Inspect the host project without edits or commands.' },
     {
       value: 'full_host',
-      description: 'Unrestricted commands with host account and network access.'
+      description: 'Work across directories and run commands with host account and network access.'
     }
   ]),
   '/trust': command('/trust', 'Choose the workspace trust decision.', 'required', [

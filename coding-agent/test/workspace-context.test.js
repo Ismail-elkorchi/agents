@@ -17,7 +17,7 @@ for (const permissionMode of ['read_only', 'full_host'])
     const inspected = await app.inspectContext();
     const content = inspected.available.resources.find(item => item.id === 'coding-agent/workspace').content;
     assert.ok(content.includes(`Workspace root: ${JSON.stringify(displayRoot)}`));
-    assert.match(content, /relative to this root/);
+    assert.match(content, permissionMode === 'read_only' ? /relative to this root/ : /absolute paths or \.\.\//);
     const submission = await app.submit({ task: 'Identify your workspace without calling tools.' });
     assert.equal(submission.kind, 'started');
     assert.equal((await submission.completion).state, 'ended');
@@ -82,3 +82,29 @@ test('reading source preserves identifiers and redacts credentials without inter
   assert.ok(content.includes('[REDACTED]'));
   assert.ok(!content.includes(credential));
 });
+
+test('full_host uses sibling directories for file tools and command working directories',
+  { skip: process.platform !== 'linux' }, async (t) => {
+    const { resolve } = await import('node:path');
+    const provider = await scriptedOllama([
+      toolResponse('read_files', { files: [{ path: '../other/source.txt' }] }),
+      toolResponse('exec_command', { workdir: '../other', command: 'pwd' }),
+      finalResponse('Done.')
+    ]);
+    const fixture = await createWorkspace({ endpoint: provider.endpoint, tools: ['read_files', 'exec_command'],
+      checks: [], files: { '../other/source.txt': 'sibling-content' } });
+
+    await trust(fixture);
+    const app = await openCodingApplication({
+      maxOutputTokens: fixture.maxOutputTokens, root: fixture.root, stateRoot: fixture.stateRoot,
+      permissionMode: 'full_host', providerEndpoint: provider.endpoint
+    });
+    t.after(async () => { await app.close(); await provider.close(); await fixture.close(); });
+    await app.start();
+    const submission = await app.submit({ task: 'Inspect the sibling directory.' });
+    assert.equal(submission.kind, 'started');
+    await submission.completion;
+    const results = provider.chatRequests.at(-1).messages.filter(message => message.role === 'tool');
+    assert.match(JSON.stringify(results[0]), /sibling-content/);
+    assert.ok(JSON.stringify(results[1]).includes(resolve(fixture.root, '../other')), JSON.stringify(results[1]));
+  });

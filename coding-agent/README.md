@@ -83,7 +83,7 @@ Permission modes are:
 | Mode | Workspace capability |
 | --- | --- |
 | `read_only` (default) | Read the selected host project; no edits or commands |
-| `full_host` | Edit the host project and run commands under the host account, with access to the rest of the system and network |
+| `full_host` | Use absolute paths or `../` outside the starting directory for file tools and command working directories. Commands run with host account and network access. |
 
 Both modes use the selected host project directly. Run change reports fold recorded patch receipts into net file states, retaining explicit initial/final absence, presence, or uncertainty. Add-then-delete and restored contents have no net change; their receipts remain in history. Committed move provenance follows edits and chained moves without treating reused paths as the same original file. These reports are not a complete inventory of command-created changes.
 
@@ -91,7 +91,7 @@ Runs, sessions, artifacts, journals, trust decisions, and user model settings li
 
 ## Command execution
 
-Read-only mode starts no command executor. Full Host mode uses Agent Core's supervised local command executor with the host account's environment and network access. Commands are supervised for their admitted lifetime. Observation waits yield on output, completion, their bounded wait deadline, or steering; running results retain session-owned process handles and resource authority. `write_stdin` and `stop_process` operate across model runs. Closing the application stops session jobs and records their original-owner terminal results.
+Read-only mode starts no command executor. Full Host mode uses Agent Core's supervised local command executor with the host account's environment and network access. Commands are supervised for their admitted lifetime. On first output, the initial wait allows up to 150 ms within the requested deadline for a quick exit. Poll a running command with `write_stdin` and use `stop_process` only to end it. Running results retain session-owned process handles and resource authority. `write_stdin` and `stop_process` operate across model runs. Closing the application stops session jobs and records their original-owner terminal results.
 
 Captured output buffers have bounded retention. Terminal identity, ownership, status, and artifact references remain queryable after buffer expiration and application restart. Stopping an already completed owned process returns its original terminal outcome. Output availability and execution uncertainty remain separate facts; accepting uncertainty never certifies success or replays a command.
 
@@ -165,12 +165,17 @@ npm run verify:release
 
 
 
-Generation allowance is an application decision. The default reserves up to 16,384
-output tokens, bounded by advertised output capacity and half the context window;
+The default reserves up to 32,768 output tokens for reasoning-capable models and
+16,384 for other models. Both defaults respect the advertised output limit and half the context window.
 `--max-output-tokens` overrides it. Context inspection reports the effective
 reservation and whether the endpoint enforces a cap. A reservation-only endpoint
 can exceed that amount; actual usage still counts against the continuing session
-budget. This default has structural coverage, not live-model quality validation.
+budget. Reasoning can consume the entire output allowance. If that happens, increase
+the cap within model limits or split the task before retrying.
+
+Ordinary tool results have a 64 KiB presentation budget per call. Context controls
+use their own budget (8 KiB by default). Admission may shorten presentations further
+and attach an artifact for retrieving the complete selected output.
 
 Model, reasoning, and account commands open their respective controls directly. The status line prioritizes authority and activity at narrow widths; active work shows elapsed display time and an Escape stop hint above the composer. Tool details preserve inputs and observed outcomes, with highlighted patches and original-source inspection in `/changes`.
 

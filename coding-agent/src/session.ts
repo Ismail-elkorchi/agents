@@ -9,7 +9,7 @@ import type { CompiledToolDefinition } from '@agent-core/tools';
 import type { ProgramLimits } from '@agent-core/tools-programmatic';
 import type { WebConfiguration } from '@agent-core/tools-web';
 import type { NodeMcpConfiguration } from '@agent-core/tools-mcp/node';
-import { RequestTokenEstimator, type ModelProvider } from '@agent-core/model';
+import { RequestTokenEstimator, type ModelProfile, type ModelProvider } from '@agent-core/model';
 import { JsonlEventRepository, LocalArtifactRepository } from '@agent-core/persistence/node';
 import { hashJson, sameArtifactIdentity, type ArtifactRepository } from '@agent-core/persistence';
 import {
@@ -80,7 +80,7 @@ import {
   type CodingPermissionMode
 } from './security/permission-mode.js';
 import { createConfiguredCheckTool } from './verification/configured-check-tool.js';
-import { codingWorkspaceSessionBinding, type OpenCodingWorkspace } from './workspace.js';
+import { codingWorkspaceSessionBinding, openHostFiles, type OpenCodingWorkspace } from './workspace.js';
 
 export interface CodingSessionOptions {
   readonly workspace: OpenCodingWorkspace;
@@ -445,7 +445,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
   const sessionToolNames = new Set(sessionTools.map((tool) => tool.name));
 
   const sessionGuidance = RepositoryGuidanceSession.open({
-    root: environment.files,
+    root: openedWorkspace.fileRoot,
     security: openedWorkspace.security,
     configuredPaths: configuration?.instructions.map((instruction) => instruction.path) ?? []
   });
@@ -470,7 +470,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
               required: configuration.verification.required,
               advisory: configuration.verification.advisory,
               commandExecution,
-              root: environment.files
+              root: openedWorkspace.fileRoot
             })
           ]
         : [];
@@ -513,7 +513,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
       ...(options.withSubmissionAdmission ? { withSubmissionAdmission: options.withSubmissionAdmission } : {}),
       async createRuntime(runtimeSettings, onProgress) {
         const guidance = RepositoryGuidanceSession.open({
-          root: environment.files,
+          root: openedWorkspace.fileRoot,
           security: openedWorkspace.security,
           configuredPaths: configuration?.instructions.map((instruction) => instruction.path) ?? []
         });
@@ -524,7 +524,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
           context,
           ...(contextControlPolicy ? { contextControlPolicy } : {}),
           ...(outputReservationPolicy ? { outputReservationPolicy } : {}),
-          contextRenewal: { automatic: true },
+          contextRenewal: { automatic: true, toolResultBytes: 65_536 },
 
           inferenceOwnerId,
           ...(options.participant ? { participant: options.participant } : {}),
@@ -540,7 +540,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
           estimator: new RequestTokenEstimator(),
           maxOutputTokens:
             options.maxOutputTokens ??
-            generationAllowance(await providerBinding.provider.describeModel(runtimeSettings.model), 16_384),
+            defaultGenerationAllowance(await providerBinding.provider.describeModel(runtimeSettings.model)),
           toolCatalog,
           ...(programRunner ? { programRunner } : {}),
           ...(options.nativeToolExposure ? { nativeToolExposure: options.nativeToolExposure } : {}),
@@ -620,9 +620,10 @@ async function composeCodingSession(options: CodingParticipantOptions) {
         host: { services: { ...host.services, ...(programRunner ? { programExecution: true } : {}) }, modelInputModalities: resolved.profile.modalities.input,
           hostCapabilities: resources.capabilities } });
       const contextAdmission = context.admittedCapabilities();
+      const configuredOutputReservation = options.maxOutputTokens ?? defaultGenerationAllowance(resolved.profile);
       return inspectSessionOperational({ configured: catalog.snapshot, profile: resolved.profile,
-        configuredOutputReservation: options.maxOutputTokens ?? generationAllowance(resolved.profile, 16_384),
-        outputReservation: resolveOutputReservation(options.maxOutputTokens ?? generationAllowance(resolved.profile, 16_384),
+        configuredOutputReservation,
+        outputReservation: resolveOutputReservation(configuredOutputReservation,
           outputReservationPolicy, (await history.selectedContext())?.outputReservation),
         ...(contextControlPolicy ? { contextControlPolicy } : {}),
         ...(outputReservationPolicy ? { outputReservationPolicy } : {}),
@@ -687,6 +688,10 @@ async function composeCodingSession(options: CodingParticipantOptions) {
   }
 }
 
+function defaultGenerationAllowance(profile: ModelProfile): number {
+  return generationAllowance(profile, profile.capabilities.reasoning ? 32_768 : 16_384);
+}
+
 function workspaceContext(authority: CodingAuthority, displayRoot: string, directory: string): PromptContextItemInput {
   return Object.freeze({
     id: 'coding-agent/workspace',
@@ -698,10 +703,10 @@ function workspaceContext(authority: CodingAuthority, displayRoot: string, direc
     title: 'Active workspace',
     content: [
       `Workspace root: ${JSON.stringify(displayRoot)}`,
-      'File-tool paths and command workdir are relative to this root; "." means this root.',
       authority.mode === 'read_only'
-        ? 'Read-only host workspace. Edits and commands are disabled.'
-        : 'Host workspace. Commands run under your host account with access to the rest of the system and network.',
+        ? 'Use paths relative to this root. Outside paths, edits and commands are disabled.'
+        : 'File paths and command workdir default to this root. Use absolute paths or ../ to work elsewhere. Commands have host account and network access.',
+      'File and command results allow up to 64 KiB each, less under context pressure. Use narrow ranges or read the linked artifact.',
       `Permission mode: ${authority.mode}`,
       ...(directory ? [directory] : [])
     ].join('\n'),
@@ -717,7 +722,7 @@ async function openHostEnvironment(
   authority: CodingAuthority,
   workspaceResources: CodingWorkspaceResources
 ) {
-  const files = workspaceRoot.derive();
+  const files = authority.mode === 'full_host' ? openHostFiles(workspaceRoot) : workspaceRoot.derive();
   const journalDirectory = path.join(runtimeDirectory, 'transactions', 'host-patch', sessionId);
   let journal: TextPatchJournal | undefined;
   let host: ReturnType<typeof createLocalToolHost> | undefined;

@@ -4,7 +4,7 @@ import type {
   ToolAuthorizationRequest,
   ToolInputInspection
 } from '@agent-core/tools';
-import { rootedFileIdentitiesEqual, type RootedFileAuthority } from '@agent-core/tools-local';
+import { fileScope, rootedFileIdentitiesEqual, type RootedFileAuthority } from '@agent-core/tools-local';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { WorkspaceSecurityBoundary } from '../security/workspace-security-boundary.js';
@@ -322,14 +322,14 @@ function digest(value: string): string {
 function repositoryTargets(root: RootedFileAuthority, request: ToolInputInspection): readonly string[] {
   const targets = new Set<string>();
   for (const access of request.effects.accesses) {
-    if (access.scope === 'files') targets.add('.');
+    if (access.scope === 'files' || access.scope === fileScope('/') || access.scope.startsWith(fileScope('/') + '/')) targets.add('.');
     else if (access.scope.startsWith('files/'))
       targets.add(root.canonicalPath(access.scope.slice('files/'.length)));
   }
   for (const access of request.effects.accesses) {
     if (access.scope === 'processes' || access.scope.startsWith('processes/')) {
       targets.add(
-        record(request.input) && typeof request.input.workdir === 'string'
+        record(request.input) && typeof request.input.workdir === 'string' && !path.isAbsolute(request.input.workdir)
           ? root.canonicalPath(request.input.workdir)
           : '.'
       );

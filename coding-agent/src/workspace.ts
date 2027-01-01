@@ -32,12 +32,29 @@ export interface OpenWorkspaceOptions {
   readonly stateRoot?: string;
 }
 
+const deniedEntries = ['.git', '.coding-agent'];
+
+// Only explicit host tools get wider resolution. Project configuration and
+// repository instructions continue to use the original workspace capability.
+export function openHostFiles(workspace: RootedFileAuthority): RootedFileAuthority {
+  const files = RootedFileAuthority.adopt(workspace.displayPath, {
+    additionalDeniedEntries: deniedEntries, allowHostPaths: true
+  });
+  const expected = workspace.identity;
+  const actual = files.identity;
+  if (actual.device !== expected.device || actual.inode !== expected.inode || actual.mountId !== expected.mountId) {
+    files.close();
+    throw new Error('Workspace directory identity changed. Reopen the workspace.');
+  }
+  return files;
+}
+
 export async function openCodingWorkspace(
   rootPath: string,
   options: OpenWorkspaceOptions = {}
 ): Promise<OpenCodingWorkspace> {
   const fileRoot = RootedFileAuthority.adopt(rootPath, {
-    additionalDeniedEntries: ['.git', '.coding-agent']
+    additionalDeniedEntries: deniedEntries
   });
   try {
     const identity = identifyCodingWorkspace(fileRoot.identity);

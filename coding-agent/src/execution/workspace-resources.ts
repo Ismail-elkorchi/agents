@@ -4,6 +4,7 @@ import { commitResourceRelease, type AgentEvent } from '@agent-core/runtime';
 import type { ArtifactRepository, EventRepository, PublicArtifactRef } from '@agent-core/persistence';
 import { mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { openHostFiles } from '../workspace.js';
 
 /** One process authority and file scheduler for every participant in this workspace host. */
 export interface CodingWorkspaceResources {
@@ -78,7 +79,7 @@ export async function openCodingWorkspaceResources(options: WorkspaceResourceOpt
 
 async function createWorkspaceResources(options: WorkspaceResourceOptions, ledgerDirectory: string): Promise<CodingWorkspaceResources> {
   const owners = new Map<string, OwnerAttachment>();
-  const root = options.root.derive();
+  const root = openHostFiles(options.root);
   let commandExecution: LocalCommandExecution | undefined;
   try {
     commandExecution = new LocalCommandExecution({

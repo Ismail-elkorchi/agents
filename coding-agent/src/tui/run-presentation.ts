@@ -24,6 +24,8 @@ export function terminalPresentation(terminal: AgentTerminalSnapshot): CodingAge
         terminal.modelOutput.status === 'absent' ? terminal.errorMessage : terminal.modelOutput.message
     };
   }
+  if (terminal.terminationReason === 'model_output_limit')
+    return { status: 'warning', headline: 'Output limit reached', message: terminal.modelOutput.message };
   return { status: 'success', headline: 'Completed', message: terminal.modelOutput.message };
 }
 
