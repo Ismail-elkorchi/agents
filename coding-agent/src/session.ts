@@ -133,7 +133,6 @@ interface CodingParticipantOptions extends CodingSessionOptions {
 
 const catalogControls = ['tool_catalog_discover', 'tool_catalog_select'];
 const observerTools = ['collaboration_inspect', 'collaboration_result', 'collaboration_send', 'collaboration_wait', ...catalogControls];
-const coreSessionTools = new Set(['context_inspect', 'context_transition']);
 
 /** Host-owned collaboration shares execution resources, never a provider conversation. */
 export async function createCodingSession(options: CodingSessionOptions) {
@@ -436,11 +435,13 @@ async function composeCodingSession(options: CodingParticipantOptions) {
   const commandExecution = environment.commandExecution;
   const commandSupervisor = workspaceResources.commandExecution;
   const resourceReports = { repository: sessions, session, events, ownerId, command: commandSupervisor };
-  const sessionTools = Object.freeze([
-    ...createHistoryTools({ history }),
-    createResourceReportTool(resourceReports),
-    ...context.toolDefinitions()
+  const contextTools = context.toolDefinitions();
+  const resourceTool = createResourceReportTool(resourceReports);
+  const optionalTools = new Set([
+    resourceTool,
+    ...contextTools.filter(tool => tool.name !== 'context_inspect' && tool.name !== 'context_transition')
   ]);
+  const sessionTools = [...createHistoryTools({ history }), resourceTool, ...contextTools];
   const sessionToolNames = new Set(sessionTools.map((tool) => tool.name));
 
   const sessionGuidance = RepositoryGuidanceSession.open({
@@ -479,9 +480,9 @@ async function composeCodingSession(options: CodingParticipantOptions) {
     const tools = Object.freeze([...ordinaryTools, ...collaborationTools]
       .filter(tool => options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.name)));
     const deferredCollaboration = tools.filter(tool => collaborationNames.has(tool.name) && tool.name !== 'collaboration_inspect');
-    const deferredSession = tools.filter(tool => sessionToolNames.has(tool.name) && !coreSessionTools.has(tool.name));
-    const deferred = [...deferredCollaboration, ...deferredSession];
-    const toolCatalog = new ToolCatalog({ tools: tools.filter(tool => !deferred.includes(tool)),
+    const deferredSession = tools.filter(tool => optionalTools.has(tool));
+    const deferred = new Set([...deferredCollaboration, ...deferredSession]);
+    const toolCatalog = new ToolCatalog({ tools: tools.filter(tool => !deferred.has(tool)),
       selectionStore: new SessionToolCatalogSelectionStore(sessions, session),
       sources: [
         ...(deferredSession.length
@@ -491,6 +492,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
         ...(deferredCollaboration.length ? [createCollaborationToolSource(deferredCollaboration)] : []),
         ...(configuredMcp?.sources ?? [])
       ] });
+    const workspaceItem = workspaceContext(authority, environment.files.displayPath, deferredSession);
     const resources = commandExecutionResources(commandSupervisor, { kind: 'owner', ownerId });
     const toolPolicy: ToolPolicy = { allowedRisks: ['read', 'write', 'destructive', 'execute', ...(options.webTools || options.mcpTools ? ['network' as const] : [])] };
     const sessionOptions: AgentSessionOptions = {
@@ -582,7 +584,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
           contextProvider: async () => ({ items: recoveredCommandContext(
             await readPendingResourceReports(resourceReports, { limit: 16, maxBytes: 7_000 })
           ) }),
-          contextItems: [workspaceContext(authority, environment.files.displayPath), ...(options.participantContext ? [options.participantContext] : [])],
+          contextItems: [workspaceItem, ...(options.participantContext ? [options.participantContext] : [])],
           ...(projectPolicy && configuration?.limits ? { limits: configuration.limits } : {}),
           metadata: {
             workspaceId: workspace.identity.id,
@@ -655,7 +657,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
           suspension: agent.inspectSuspension(),
           available: {
             instructions: (await sessionGuidance.refresh()).instructions,
-            resources: [workspaceContext(authority, environment.files.displayPath)]
+            resources: [workspaceItem]
           }
         };
       },
@@ -688,7 +690,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
   }
 }
 
-function workspaceContext(authority: CodingAuthority, displayRoot: string): PromptContextItemInput {
+function workspaceContext(authority: CodingAuthority, displayRoot: string, deferred: readonly CompiledToolDefinition[]): PromptContextItemInput {
   return Object.freeze({
     id: 'coding-agent/workspace',
     sourceUri: 'workspace:///',
@@ -703,7 +705,10 @@ function workspaceContext(authority: CodingAuthority, displayRoot: string): Prom
       authority.mode === 'read_only'
         ? 'Read-only host workspace. Edits and commands are disabled.'
         : 'Host workspace. Commands run under your host account with access to the rest of the system and network.',
-      `Permission mode: ${authority.mode}`
+      `Permission mode: ${authority.mode}`,
+      ...(deferred.length ? [
+        `Use tool_catalog_discover then tool_catalog_select for optional session tools: ${deferred.map(tool => tool.name).join(', ')}. Include any selected references you still need.`
+      ] : [])
     ].join('\n'),
     purpose: 'Current source location and permission boundary.'
   });

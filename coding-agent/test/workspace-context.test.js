@@ -27,7 +27,9 @@ for (const permissionMode of ['read_only', 'full_host'])
     assert.deepEqual([...toolNames].sort(), [...declared].sort());
     assert.ok(toolNames.includes('context_transition'));
     assert.ok(toolNames.includes('tool_catalog_discover'));
-    assert.ok(!toolNames.includes('history_latest'), 'Optional history tools are deferred through the catalog.');
+    assert.ok(toolNames.includes('history_latest'));
+    assert.ok(!toolNames.includes('context_state_search'));
+    assert.match(content, /tool_catalog_discover.*context_state_search/);
     assert.equal(toolNames.includes('run_check'), permissionMode === 'full_host');
     assert.ok(!toolNames.includes('view_image'), 'The text-only model cannot view images.');
     const imageCapability = inspected.operational.capabilities.items.find(tool => tool.name === 'view_image');

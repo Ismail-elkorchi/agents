@@ -12,7 +12,7 @@
   ],
   "agentCore": {
     "path": "../agent-core",
-    "commit": "39886410cac63a4bc1a8cbe4e606ee7d0ca6cc21"
+    "commit": "2e6540c15cc3e2a15b57a99977fbb8d7aaabf5bb"
   },
   "scripts": {
     "build": "node scripts/verify-source-dependencies.mjs && tsc -b && node scripts/post-build.mjs",
