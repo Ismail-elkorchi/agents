@@ -54,24 +54,28 @@ export function toolCall(name, args) {
   };
 }
 
+export function selectTools(query, selected, respond = toolCall) {
+  return [
+    request => {
+      assert(!request.tools.some(tool => selected.includes(tool.function?.name ?? tool.name)));
+      return respond('tool_catalog_discover', { query });
+    },
+    request => {
+      const page = JSON.parse(request.messages.findLast(message => message.role === 'tool').content);
+      const references = selected.map(name => {
+        const item = page.items.find(item => item.name === name);
+        assert(item, name);
+        assert.equal(item.loaded, false);
+        return item.reference;
+      });
+      return respond('tool_catalog_select', { references, expectedSelectionRevision: page.selectionRevision });
+    }
+  ];
+}
 export function collaborationStartResponses(task, profile, respond = toolCall) {
   const names = request => (request.tools ?? []).map(tool => tool.type === 'function' ? tool.function.name : tool.name);
   return [
-    request => {
-      assert(names(request).includes('collaboration_inspect'));
-      assert(!names(request).includes('collaboration_start'));
-      return respond('tool_catalog_discover', { query: 'collaboration_start' });
-    },
-    request => {
-      assert(!names(request).includes('collaboration_start'), 'discovery does not load a tool');
-      const page = JSON.parse(request.messages.findLast(message => message.role === 'tool').content);
-      const descriptor = page.items.find(item => item.name === 'collaboration_start');
-      assert(descriptor, 'the granted start operation is discoverable');
-      assert.equal(descriptor.loaded, false);
-      return respond('tool_catalog_select', {
-        references: [descriptor.reference], expectedSelectionRevision: page.selectionRevision
-      });
-    },
+    ...selectTools('collaboration_start', ['collaboration_start'], respond),
     request => {
       assert(names(request).includes('collaboration_start'));
       assert(!names(request).includes('collaboration_send'), 'only the selected operation is loaded');

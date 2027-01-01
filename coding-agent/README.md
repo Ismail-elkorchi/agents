@@ -236,6 +236,14 @@ exact-base validation still protects edits against changed files. Worktrees are 
 isolation boundary. The host supplies narrowed profiles; a participant cannot grant itself more
 authority. Read-only and review modes remain read-only.
 
+Both `history_find` and `history_read` are directly available when granted. Omit the query
+to find recent contributions, or supply literal text to search. Use the returned source
+with `history_read` for exact text and surrounding entries.
+
+Coding Agent offers `apply_patch` directly when authorized. When both editors are granted,
+`edit_text` is available through the catalog. It stays directly available when it is the only editor.
+Runtime inspection, resource reports, narrative retrieval and skill tools load on demand.
+
 `collaboration_inspect` is available immediately. The model discovers other collaboration
 operations through `tool_catalog_discover` and selects only the needed exact tool references
 with `tool_catalog_select`. Discovery and selection do not expand the session's grants.

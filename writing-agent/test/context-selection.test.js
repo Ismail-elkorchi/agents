@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fixture, submit, toolCall } from './helpers/runtime.js';
+import { fixture, submit, selectTools, toolCall } from './helpers/runtime.js';
 
 test('idle context selection cannot publish without an actual successor request', { skip: process.platform !== 'linux', timeout: 30_000 }, async t => {
   const f = await fixture('', { responses: ['First answer.', 'Second answer.'] });
@@ -37,7 +37,8 @@ test('review mode exposes protected live context without acquiring document edit
         assert.equal(inspection.operationalCoverage, 'not_requested');
         const configuredNames = request.tools.map(tool => tool.type === 'function' ? tool.function.name : tool.name);
         assert.ok(configuredNames.includes('context_inspect'));
-        assert.ok(configuredNames.includes('context_runtime_inspect'));
+        assert.ok(!configuredNames.includes('context_runtime_inspect'));
+        assert.match(JSON.stringify(request.messages), /tool_catalog_discover.*context_runtime_inspect/);
         assert.ok(!configuredNames.includes('apply_patch'));
         assert(!request.tools.some(tool => ['apply_patch', 'edit_text'].includes(tool.type === 'function' ? tool.function.name : tool.name)));
         return 'Review context is available.';
@@ -51,15 +52,15 @@ test('review mode exposes protected live context without acquiring document edit
   }
 );
 
-test('history_latest retrieves recent user contributions after a fresh context selection',
+test('history_find retrieves recent user contributions after a fresh context selection',
   { skip: process.platform !== 'linux', timeout: 30_000 }, async t => {
     const f = await fixture('', { mode: 'review', responses: [
       'First answer.',
       toolCall('context_transition', { renewal: true, retain: [], operations: [{ kind: 'create', text: 'Recover recent original user instructions.' }], reason: 'Recover original history in fresh inference.' }),
-      toolCall('history_latest', { limit: 10, maxBytes: 8192 }),
+      toolCall('history_find', { limit: 10, maxBytes: 8192 }),
       request => {
         const latest = request.messages.filter(item => item.role === 'tool').at(-1);
-        assert.ok(latest, 'history_latest must return original contributions');
+        assert.ok(latest, 'history_find must return original contributions');
         assert.match(JSON.stringify(latest), /RECENT-USER-CONSTRAINT-493/);
         assert.match(JSON.stringify(latest), /Recover my recent instructions/);
         return 'Recovered the original instructions.';
@@ -113,6 +114,7 @@ test('runtime inspection distinguishes the actual last admitted catalog from con
     let offset = 0;
     let pageCount = 0;
     const f = await fixture('', { mode: 'review', responses: [
+      ...selectTools('context_runtime_inspect', ['context_runtime_inspect']),
       toolCall('context_runtime_inspect', page),
       function inspectPage(request) {
         const content = request.messages.filter(item => item.role === 'tool').at(-1).content;

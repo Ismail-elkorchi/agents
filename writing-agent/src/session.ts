@@ -6,7 +6,7 @@ import { createProgrammaticTool } from '@agent-core/tools-programmatic';
 import { createQuickJSProgramRunner } from '@agent-core/tools-programmatic/node';
 import { createConfiguredWebTools } from '@agent-core/tools-web/node';
 import { createConfiguredMcpSources, type ConfiguredMcpSources } from '@agent-core/tools-mcp/node';
-import { ResourceLeaseCoordinator, ToolCatalog, type CompiledToolDefinition } from '@agent-core/tools';
+import { ResourceLeaseCoordinator, type CompiledToolDefinition } from '@agent-core/tools';
 import type { ProgramLimits } from '@agent-core/tools-programmatic';
 import type { WebConfiguration } from '@agent-core/tools-web';
 import type { NodeMcpConfiguration } from '@agent-core/tools-mcp/node';
@@ -19,7 +19,7 @@ import {
   parseCollaborationPolicy,
   createCollaborationTools,
   createCollaborationToolHost,
-  createCollaborationToolSource,
+  composeSessionToolCatalog,
   createCollaborationPeerDelivery,
   createParticipantArtifactRepository,
   type ParticipantArtifactRepository,
@@ -349,14 +349,8 @@ async function composeWritingSession(
     ...(configuration.materials === undefined ? {} : { materials: configuration.materials }),
     inspectOperational: async (page = {}) => {
       const mode = inspectionMode.getStore() ?? 'edit';
-      const modeMcp = mcpForMode(mode);
       const resolved = await providerBinding.resolve(agent.state().configuration);
-      const primaryTools = [...describeLocalToolCatalog({ enabledTools: mode === 'edit'
-        ? [...readTools, 'apply_patch', 'edit_text'] : readTools, artifactReadMaxBytes: 2_000_000 }),
-        ...createWritingDocumentTools(workspace.root, artifacts), ...sessionTools, ...additionalTools];
-      const tools = [...primaryTools, ...(options.collaborationTools?.(mode, primaryTools.map(tool => tool.name)) ?? [])]
-        .filter(tool => options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.name));
-      const configuredCatalog = configuredToolCatalog(tools, modeMcp);
+      const { catalog: configuredCatalog } = configuredTools(mode);
       const catalog = resolveEffectiveToolCatalog({ bindingId: resolved.bindingId,
         programmaticRunner: programRunner !== undefined, modelProfile: resolved.profile,
         ...(configuration.nativeToolExposure ? { nativeToolExposure: configuration.nativeToolExposure } : {}),
@@ -391,25 +385,35 @@ async function composeWritingSession(
   ];
   const sessionToolNames = new Set(sessionTools.map(tool => tool.name));
   const toolPolicy = { allowedRisks: ['read', 'write', ...(configuration.webTools || configuration.mcpTools ? ['network' as const] : [])] as const };
+  function enabledTools(mode: WritingMode) {
+    return mode === 'edit' ? [...readTools, 'apply_patch', 'edit_text'] : readTools;
+  }
   function createHost(root: WritingWorkspace['root'], mode: WritingMode, patchJournal?: TextPatchJournal) {
     return createLocalToolHost({
       artifactReadMaxBytes: 2_000_000,
       rootedFileAuthority: root,
       artifactRepository: artifacts,
-      enabledTools: mode === 'edit' ? [...readTools, 'apply_patch', 'edit_text'] : readTools,
+      enabledTools: enabledTools(mode),
       ...(patchJournal ? { patchJournal } : {})
     });
   }
-  function composedTools(host: ReturnType<typeof createLocalToolHost>, mode: WritingMode) {
-    const ordinary = [...host.tools, ...createWritingDocumentTools(host.services.rootedFileAuthority, artifacts), ...sessionTools, ...additionalTools];
-    return [...ordinary, ...(options.collaborationTools?.(mode, ordinary.map(tool => tool.name)) ?? [])]
+  // Keep exact document edits and narrative recall directly available in writing sessions.
+  const optionalTools = new Set(sessionTools.filter(tool =>
+    tool.name === 'context_runtime_inspect' || tool.name.startsWith('context_skill_')));
+  function configuredTools(mode: WritingMode, host?: ReturnType<typeof createLocalToolHost>) {
+    const local = host?.tools ?? describeLocalToolCatalog({
+      enabledTools: enabledTools(mode), artifactReadMaxBytes: 2_000_000
+    });
+    const root = host ? host.services.rootedFileAuthority : workspace.root;
+    const ordinary = [...local, ...createWritingDocumentTools(root, artifacts), ...sessionTools, ...additionalTools];
+    const tools = [...ordinary, ...(options.collaborationTools?.(mode, ordinary.map(tool => tool.name)) ?? [])]
       .filter(tool => options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.name));
-  }
-  function configuredToolCatalog(tools: readonly CompiledToolDefinition[], modeMcp: ConfiguredMcpSources | undefined) {
-    const deferred = tools.filter(tool => tool.name.startsWith('collaboration_') && tool.name !== 'collaboration_inspect');
-    return new ToolCatalog({ tools: tools.filter(tool => !deferred.includes(tool)),
+    const { catalog, directory } = composeSessionToolCatalog({
+      tools, optional: optionalTools, sourceId: 'writing-agent/session-tools',
       selectionStore: new SessionToolCatalogSelectionStore(sessions, descriptor),
-      sources: [...(deferred.length ? [createCollaborationToolSource(deferred)] : []), ...(modeMcp?.sources ?? [])] });
+      sources: mcpForMode(mode)?.sources
+    });
+    return { tools, catalog, directory };
   }
   const runs = new AgentRunCoordinator(events, artifacts);
   const agent: AgentSession = new AgentSession({
@@ -455,9 +459,8 @@ async function composeWritingSession(
       hosts.add(host);
       try {
         await host.ready();
-        const tools = composedTools(host, mode);
-        const modeMcp = mcpForMode(mode);
-        const contextItems = [...workspaceContext(workspace, mode), ...(options.participantContext ? [options.participantContext] : [])];
+        const { catalog, directory } = configuredTools(mode, host);
+        const contextItems = [...workspaceContext(workspace, mode, directory), ...(options.participantContext ? [options.participantContext] : [])];
         const runtime = new AgentRuntime({
           provider: providerBinding.provider,
           modelBindingId: providerBinding.bindingId,
@@ -482,7 +485,7 @@ async function composeWritingSession(
             authorizationPolicyId: `writing-agent/${mode}`,
             executionTargetId: hashJson(workspace.binding)
           },
-          toolCatalog: configuredToolCatalog(tools, modeMcp),
+          toolCatalog: catalog,
           ...(programRunner ? { programRunner } : {}),
           ...(configuration.nativeToolExposure ? { nativeToolExposure: configuration.nativeToolExposure } : {}),
           toolContext: { services: host.services },
@@ -532,12 +535,8 @@ async function composeWritingSession(
     runs,
     inferenceOwnerId: ownerId,
     toolNames(mode: WritingMode) {
-      const ordinary = [...describeLocalToolCatalog({ enabledTools: mode === 'edit'
-        ? [...readTools, 'apply_patch', 'edit_text'] : readTools, artifactReadMaxBytes: 2_000_000 }),
-        ...createWritingDocumentTools(workspace.root, artifacts), ...sessionTools, ...additionalTools];
-      const tools = [...ordinary, ...(options.collaborationTools?.(mode, ordinary.map(tool => tool.name)) ?? [])]
-        .filter(tool => options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.name));
-      return [...tools.map(tool => tool.name), ...(configuredToolCatalog(tools, mcpForMode(mode)).hasSelectionControls() ? catalogControls : [])];
+      const { tools, catalog } = configuredTools(mode);
+      return [...tools.map(tool => tool.name), ...(catalog.hasSelectionControls() ? catalogControls : [])];
     },
     agent,
     history,
@@ -550,7 +549,7 @@ async function composeWritingSession(
       return {
         ...(await inspectionMode.run(mode, () => context.inspect(undefined, undefined, page))),
         suspension: agent.inspectSuspension(),
-        available: { instructions, resources: workspaceContext(workspace, mode) }
+        available: { instructions, resources: workspaceContext(workspace, mode, configuredTools(mode).directory) }
       };
     },
     async close() {
@@ -609,7 +608,8 @@ export async function recordWritingPermission(
 
 function workspaceContext(
   workspace: WritingWorkspace,
-  mode: WritingMode
+  mode: WritingMode,
+  directory: string
 ): readonly PromptContextItemInput[] {
   return [
     {
@@ -620,7 +620,7 @@ function workspaceContext(
       integrity: 'verified',
       representation: 'full',
       mediaType: 'text/plain',
-      content: `Workspace: ${workspace.directory}\nFile permission mode: ${mode}`,
+      content: `Workspace: ${workspace.directory}\nFile permission mode: ${mode}${directory ? `\n${directory}` : ''}`,
       purpose: 'Selected workspace and file authority.'
     }
   ];

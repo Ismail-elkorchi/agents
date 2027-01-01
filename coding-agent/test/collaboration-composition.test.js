@@ -97,7 +97,7 @@ test('the review profile denies file mutations and commands from a full-host sup
   let supervisorTurns = 0;
   let participantTurns = 0;
   const respond = request => {
-    if (requestToolNames(request).includes('edit_text')) {
+    if (requestToolNames(request).includes('apply_patch')) {
       const turn = supervisorTurns++;
       if (turn === 0) return toolCall('tool_catalog_discover', { query: 'collaboration_start' });
       if (turn === 1) {
@@ -132,7 +132,7 @@ test('the review profile denies file mutations and commands from a full-host sup
   const view = await session.collaboration.inspectParticipant(participantId);
   for (const denied of ['apply_patch', 'edit_text', 'exec_command', 'write_stdin', 'stop_process', 'run_check']) {
     assert(!view.assignment.capabilities.toolNames.includes(denied), denied);
-    for (const request of provider.requests.filter(request => !requestToolNames(request).includes('edit_text')))
+    for (const request of provider.requests.filter(request => !requestToolNames(request).includes('apply_patch')))
       assert(!requestToolNames(request).includes(denied), denied);
   }
   assert.equal(await readFile(path.join(fixture.root, 'document.txt'), 'utf8'), 'Original.\n');

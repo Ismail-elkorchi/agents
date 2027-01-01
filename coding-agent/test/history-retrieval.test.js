@@ -14,7 +14,7 @@ test('bounded history retrieval and invalid read budgets let Coding Agent contin
       attempts++;
       if (attempts === 1)
         return call('read', 'read_files', { files: [{ path: 'source.txt' }] });
-      if (attempts === 2) return call('search', 'history_search', {
+      if (attempts === 2) return call('search', 'history_find', {
         query: 'needle', filter: { sourceType: 'observation' }, limit: 2, maxBytes: 2200
       });
       const outputs = request.input.filter((item) => item.type === 'function_call_output');
@@ -23,7 +23,7 @@ test('bounded history retrieval and invalid read budgets let Coding Agent contin
         assert.match(search.output, /needle/);
         assert.match(search.output, /"truncated":true/);
         assert.doesNotMatch(search.output, /cannot fit one source reference/);
-        return call('invalid-budget', 'history_search', { query: 'needle', maxBytes: 1 });
+        return call('invalid-budget', 'history_find', { query: 'needle', maxBytes: 1 });
       }
       if (attempts === 4) {
         const failure = outputs.find((item) => item.call_id === 'invalid-budget');

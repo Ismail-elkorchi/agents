@@ -149,7 +149,7 @@ test(
     const first = f.provider.requests[0];
     assert(!JSON.stringify(first).includes('Only retrieve this when needed.'));
     assert(JSON.stringify(f.provider.requests[1]).includes('Only retrieve this when needed.'));
-    for (const name of ['history_read', 'history_latest', 'context_inspect', 'context_transition'])
+    for (const name of ['history_read', 'history_find', 'context_inspect', 'context_transition'])
       assert(
         first.tools.some((tool) => tool.type === 'function' && tool.function.name === name),
         name

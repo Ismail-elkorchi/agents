@@ -104,7 +104,7 @@ export class EvaluationMetrics {
       contextUnchanged: this.contextUnchanged, contextTransitions: [...this.contextTransitions],
       modelInterruptions: this.modelInterruptions,
       repeatedInputs, repeatedFailedInputs, repeatedEffectInputs,
-      evidenceRetrievalCalls: toolCalls.filter(call => ['history_read', 'history_search', 'history_latest'].includes(call.toolName)).length,
+      evidenceRetrievalCalls: toolCalls.filter(call => ['history_read', 'history_find'].includes(call.toolName)).length,
       toolCallCount: toolCalls.length,
       invocationAttemptCount: attempts.length,
       invokedAttemptCount: attempts.filter(attempt => attempt.invoked).length,

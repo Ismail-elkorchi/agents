@@ -371,7 +371,7 @@ test('actual context renewal is recorded separately from natural one-window succ
     toolResponse('read_files', { files: [{ path: 'repo/settings.json' }] }),
     toolResponse('context_transition', { reason: 'Qualification stress boundary, not natural workload evidence.', renewal: true,
       operations: [{ kind: 'create', text: 'The corrected target is port 9090, with no theme. Preserve math.mjs.' }] }),
-    toolResponse('history_latest', { limit: 5, maxBytes: 16384 }),
+    toolResponse('history_find', { limit: 5, maxBytes: 16384 }),
     patch(), finalResponse('Done')
   ], task => { task.contextMode = 'forced-renewal-stress'; });
   assert.equal(result.outcome, 'success', result.error);

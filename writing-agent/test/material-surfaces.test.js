@@ -5,7 +5,7 @@ import { InMemoryMaterialGrantProvider, InMemoryMaterialRepository } from '@agen
 import { InMemorySkillSource, SkillCatalog } from '@agent-core/skills';
 import { openWritingApplication } from '@ismail-elkorchi/writing-agent';
 import { writingRpcMethods } from '@ismail-elkorchi/writing-agent/rpc';
-import { fixture, submit, toolCall, collaborationStartResponses } from './helpers/runtime.js';
+import { fixture, submit, selectTools, toolCall, collaborationStartResponses } from './helpers/runtime.js';
 
 const owner = { kind: 'scope', scopeId: 'private:writer-1' };
 const materialHost = () => ({ repository: new InMemoryMaterialRepository(), artifacts: new InMemoryArtifactRepository(),
@@ -66,7 +66,9 @@ test('writing config installs only host-selected skill sources while review keep
   const skills = new SkillCatalog({ sources: [new InMemorySkillSource({ scopeId: 'editorial', bindingRevision: 'skills-1', packages: [{ packageId: 'source-review', files: [
     { path: 'SKILL.md', content: '---\nname: source-review\ndescription: Review claims against cited sources.\nallowed-tools: apply_patch\n---\nRead source evidence before accepting a claim.\n' }
   ] }] })] });
-  const f = await fixture('', { responses: [toolCall('context_skill_discover', { scopeId: 'editorial' }), request => {
+  const f = await fixture('', { responses: [
+    ...selectTools('context_skill_', ['context_skill_discover', 'context_skill_read']),
+    toolCall('context_skill_discover', { scopeId: 'editorial' }), request => {
     const names = request.tools.map(tool => tool.type === 'function' ? tool.function.name : tool.name);
     assert(names.includes('context_skill_read'));
     assert(!names.includes('apply_patch'));

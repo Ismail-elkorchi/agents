@@ -6,7 +6,7 @@ import { createWorkspace, scriptedOllama, finalResponse, toolResponse, trust } f
 for (const permissionMode of ['read_only', 'full_host'])
   test(`${permissionMode}: startup and inspection identify the effective file root`, { skip: process.platform !== 'linux' }, async (t) => {
     const provider = await scriptedOllama([finalResponse('Ready.')]);
-    const fixture = await createWorkspace({ endpoint: provider.endpoint, tools: ['read_files', 'view_image'],
+    const fixture = await createWorkspace({ endpoint: provider.endpoint, tools: ['read_files', 'view_image', 'apply_patch', 'edit_text'],
       checks: [{ id: 'test', command: 'npm test', coverage: 'full' }] });
     await trust(fixture);
     const options = { maxOutputTokens: fixture.maxOutputTokens, root: fixture.root, stateRoot: fixture.stateRoot, permissionMode, providerEndpoint: provider.endpoint };
@@ -27,7 +27,9 @@ for (const permissionMode of ['read_only', 'full_host'])
     assert.deepEqual([...toolNames].sort(), [...declared].sort());
     assert.ok(toolNames.includes('context_transition'));
     assert.ok(toolNames.includes('tool_catalog_discover'));
-    assert.ok(toolNames.includes('history_latest'));
+    assert.ok(toolNames.includes('history_find'));
+    assert.ok(!toolNames.includes('edit_text'));
+    assert.equal(content.includes('edit_text'), permissionMode === 'full_host');
     assert.ok(!toolNames.includes('context_state_search'));
     assert.match(content, /tool_catalog_discover.*context_state_search/);
     assert.equal(toolNames.includes('run_check'), permissionMode === 'full_host');

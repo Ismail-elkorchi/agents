@@ -5,7 +5,7 @@ import { createProgrammaticTool } from '@agent-core/tools-programmatic';
 import { createQuickJSProgramRunner } from '@agent-core/tools-programmatic/node';
 import { createConfiguredWebTools } from '@agent-core/tools-web/node';
 import { createConfiguredMcpSources } from '@agent-core/tools-mcp/node';
-import { ToolCatalog, createToolCatalogSource, type CompiledToolDefinition } from '@agent-core/tools';
+import type { CompiledToolDefinition } from '@agent-core/tools';
 import type { ProgramLimits } from '@agent-core/tools-programmatic';
 import type { WebConfiguration } from '@agent-core/tools-web';
 import type { NodeMcpConfiguration } from '@agent-core/tools-mcp/node';
@@ -18,7 +18,7 @@ import {
   parseCollaborationPolicy,
   createCollaborationTools,
   createCollaborationToolHost,
-  createCollaborationToolSource,
+  composeSessionToolCatalog,
   createCollaborationPeerDelivery,
   createParticipantArtifactRepository,
   type ParticipantArtifactRepository,
@@ -479,20 +479,17 @@ async function composeCodingSession(options: CodingParticipantOptions) {
     const collaborationNames = new Set(collaborationTools.map(tool => tool.name));
     const tools = Object.freeze([...ordinaryTools, ...collaborationTools]
       .filter(tool => options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.name)));
-    const deferredCollaboration = tools.filter(tool => collaborationNames.has(tool.name) && tool.name !== 'collaboration_inspect');
-    const deferredSession = tools.filter(tool => optionalTools.has(tool));
-    const deferred = new Set([...deferredCollaboration, ...deferredSession]);
-    const toolCatalog = new ToolCatalog({ tools: tools.filter(tool => !deferred.has(tool)),
+    // Never defer the only editor granted to a participant.
+    if (tools.some(tool => tool.name === 'apply_patch')) {
+      const exactEditor = tools.find(tool => tool.name === 'edit_text');
+      if (exactEditor) optionalTools.add(exactEditor);
+    }
+    const { catalog: toolCatalog, directory } = composeSessionToolCatalog({
+      tools, optional: optionalTools, sourceId: 'coding-agent/session-tools',
       selectionStore: new SessionToolCatalogSelectionStore(sessions, session),
-      sources: [
-        ...(deferredSession.length
-          ? [createToolCatalogSource({ sourceId: 'coding-agent/session-tools',
-              bindingRevision: 'coding-agent/session-tools@1', tools: deferredSession })]
-          : []),
-        ...(deferredCollaboration.length ? [createCollaborationToolSource(deferredCollaboration)] : []),
-        ...(configuredMcp?.sources ?? [])
-      ] });
-    const workspaceItem = workspaceContext(authority, environment.files.displayPath, deferredSession);
+      sources: configuredMcp?.sources
+    });
+    const workspaceItem = workspaceContext(authority, environment.files.displayPath, directory);
     const resources = commandExecutionResources(commandSupervisor, { kind: 'owner', ownerId });
     const toolPolicy: ToolPolicy = { allowedRisks: ['read', 'write', 'destructive', 'execute', ...(options.webTools || options.mcpTools ? ['network' as const] : [])] };
     const sessionOptions: AgentSessionOptions = {
@@ -690,7 +687,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
   }
 }
 
-function workspaceContext(authority: CodingAuthority, displayRoot: string, deferred: readonly CompiledToolDefinition[]): PromptContextItemInput {
+function workspaceContext(authority: CodingAuthority, displayRoot: string, directory: string): PromptContextItemInput {
   return Object.freeze({
     id: 'coding-agent/workspace',
     sourceUri: 'workspace:///',
@@ -706,9 +703,7 @@ function workspaceContext(authority: CodingAuthority, displayRoot: string, defer
         ? 'Read-only host workspace. Edits and commands are disabled.'
         : 'Host workspace. Commands run under your host account with access to the rest of the system and network.',
       `Permission mode: ${authority.mode}`,
-      ...(deferred.length ? [
-        `Use tool_catalog_discover then tool_catalog_select for optional session tools: ${deferred.map(tool => tool.name).join(', ')}. Include any selected references you still need.`
-      ] : [])
+      ...(directory ? [directory] : [])
     ].join('\n'),
     purpose: 'Current source location and permission boundary.'
   });
