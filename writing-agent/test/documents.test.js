@@ -292,7 +292,8 @@ test(
     const names = review.provider.requests.at(-1).tools.map((x) => x.name ?? x.function?.name);
     assert(!names.includes('edit_text'));
     assert(!names.includes('apply_patch'));
-    assert(names.includes('read_document_passage'));
+    assert(names.includes('read_document'));
+    assert(!names.includes('compare_document_revisions'));
     assert(names.includes('read_artifact'));
     assert.equal(
       (await review.application.readDocument('document.txt')).content,
@@ -312,9 +313,9 @@ test(
     t.after(() => f.close());
     const doc = await f.application.readDocumentSection({ path: 'document.txt' });
     f.provider.responses.push(
-      toolCall('read_document_section', { path: 'document.txt', maxChars: 22, retain: true }),
-      toolCall('read_document_passage', {
-        revision: doc.revision,
+      toolCall('read_document', { path: 'document.txt', maxChars: 22, retain: true }),
+      toolCall('read_document', {
+        ...doc.revision,
         selector: { quote: 'A faithful quotation.' }
       }),
       'The quotation occurs twice.'
@@ -395,7 +396,7 @@ test('document tool contracts preserve source ranges and distinguish successful 
   f.application.subscribe(event => {
     if (event.type === 'run.progress' && event.event.type === 'tool.ended') ended.push(event.event);
   }, error => { throw error; });
-  f.provider.responses.push(toolCall('read_document_section', { path: 'document.txt', maxChars: 5 }), 'Read.');
+  f.provider.responses.push(toolCall('read_document', { path: 'document.txt', maxChars: 5 }), 'Read.');
   await f.application.start();
   const firstRun = await submit(f.application, 'Read the first five characters.');
   assert.equal(firstRun.terminal.executionStatus, 'completed', JSON.stringify(firstRun));
@@ -411,8 +412,8 @@ test('document tool contracts preserve source ranges and distinguish successful 
   assert.equal(section.output.originalText, 'Café ');
 
   await writeFile(path.join(f.root, 'document.txt'), 'Changed original.\r\n');
-  f.provider.responses.push(toolCall('read_document_passage', {
-    revision: current.revision, selector: { quote: 'original' }
+  f.provider.responses.push(toolCall('read_document', {
+    ...current.revision, selector: { quote: 'original' }
   }), 'The source changed.');
   await submit(f.application, 'Read the old current revision.');
   const conflict = ended.at(-1).observation;
@@ -425,8 +426,8 @@ test('document tool contracts preserve source ranges and distinguish successful 
   assert.equal(conflict.output.originalText, undefined);
   assert.equal(conflict.observedFacts.items[0].resources, undefined);
 
-  f.provider.responses.push(toolCall('read_document_passage', {
-    revision: retained.revision, selector: { quote: '😀' }
+  f.provider.responses.push(toolCall('read_document', {
+    ...retained.revision, selector: { quote: '😀' }
   }), 'Read the retained original.');
   await submit(f.application, 'Read the retained smile.');
   const historical = ended.at(-1).observation;

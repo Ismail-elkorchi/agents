@@ -381,7 +381,7 @@ async function composeWritingSession(
   });
   const sessionTools = [
     ...createHistoryTools({ history }),
-    ...context.toolDefinitions()
+    ...context.toolDefinitions({ reservation: configuration.outputReservationPolicy })
   ];
   const sessionToolNames = new Set(sessionTools.map(tool => tool.name));
   const toolPolicy = { allowedRisks: ['read', 'write', ...(configuration.webTools || configuration.mcpTools ? ['network' as const] : [])] as const };
@@ -398,8 +398,10 @@ async function composeWritingSession(
     });
   }
   // Keep exact document edits and narrative recall directly available in writing sessions.
-  const optionalTools = new Set(sessionTools.filter(tool =>
-    tool.name === 'context_runtime_inspect' || tool.name.startsWith('context_skill_')));
+  function optionalTool(tool: CompiledToolDefinition) {
+    return tool.name === 'compare_document_revisions' || tool.name === 'context_runtime_inspect' ||
+      tool.name.startsWith('context_skill_');
+  }
   function configuredTools(mode: WritingMode, host?: ReturnType<typeof createLocalToolHost>) {
     const local = host?.tools ?? describeLocalToolCatalog({
       enabledTools: enabledTools(mode), artifactReadMaxBytes: 2_000_000
@@ -409,7 +411,7 @@ async function composeWritingSession(
     const tools = [...ordinary, ...(options.collaborationTools?.(mode, ordinary.map(tool => tool.name)) ?? [])]
       .filter(tool => options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.name));
     const { catalog, directory } = composeSessionToolCatalog({
-      tools, optional: optionalTools, sourceId: 'writing-agent/session-tools',
+      tools, optional: new Set(tools.filter(optionalTool)), sourceId: 'writing-agent/session-tools',
       selectionStore: new SessionToolCatalogSelectionStore(sessions, descriptor),
       sources: mcpForMode(mode)?.sources
     });

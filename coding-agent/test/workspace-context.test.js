@@ -31,7 +31,7 @@ for (const permissionMode of ['read_only', 'full_host'])
     assert.ok(!toolNames.includes('edit_text'));
     assert.equal(content.includes('edit_text'), permissionMode === 'full_host');
     assert.ok(!toolNames.includes('context_state_search'));
-    assert.match(content, /tool_catalog_discover.*context_state_search/);
+    assert.match(content, /tool_catalog_select.*context_state_search/);
     assert.equal(toolNames.includes('run_check'), permissionMode === 'full_host');
     assert.ok(!toolNames.includes('view_image'), 'The text-only model cannot view images.');
     const imageCapability = inspected.operational.capabilities.items.find(tool => tool.name === 'view_image');

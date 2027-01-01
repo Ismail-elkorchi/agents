@@ -118,7 +118,7 @@ test(
     const f = await authority(t);
     await writeFile(path.join(f.directory, 'article.md'), '# Heading\nAn exact quotation.\n');
     const tool = createWritingDocumentTools(f.root, f.repository).find(
-      (tool) => tool.name === 'read_document_section'
+      (tool) => tool.name === 'read_document'
     );
     const input = documentSectionSchema.parse({ path: 'article.md', maxChars: 10 });
     const binding = await tool.bindExecution(input, {});

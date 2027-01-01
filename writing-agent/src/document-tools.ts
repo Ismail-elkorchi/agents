@@ -2,6 +2,7 @@ import type { ArtifactRepository } from '@agent-core/persistence';
 import {
   artifactScope,
   defaultToolModelContent,
+  ToolInputError,
   defineTool,
   type ToolResultFact
 } from '@agent-core/tools';
@@ -53,8 +54,15 @@ const conflictSchema = z.strictObject({
   ]),
   message: z.string()
 });
-const sectionOutputSchema = z.discriminatedUnion('status', [sectionResultSchema, conflictSchema]);
-const passageOutputSchema = z.discriminatedUnion('status', [
+const readSchema = documentSectionSchema.extend({
+  offset: documentSectionSchema.shape.offset.unwrap().optional(),
+  maxChars: documentSectionSchema.shape.maxChars.unwrap().optional(),
+  retain: documentSectionSchema.shape.retain.unwrap().optional(),
+  artifactId: documentRevisionSchema.shape.artifactId,
+  selector: documentPassageSchema.shape.selector.optional()
+});
+const readOutputSchema = z.union([
+  sectionResultSchema,
   excerptSchema.extend({ status: z.literal('success') }), conflictSchema
 ]);
 const comparisonOutputSchema = z.discriminatedUnion('status', [
@@ -70,8 +78,7 @@ const comparisonOutputSchema = z.discriminatedUnion('status', [
 type DocumentSourceResult = Awaited<ReturnType<WritingDocuments['section']>> |
   Awaited<ReturnType<WritingDocuments['passage']>> |
   Awaited<ReturnType<WritingDocuments['compare']>>;
-type DocumentToolOutput = z.output<typeof sectionOutputSchema> |
-  z.output<typeof passageOutputSchema> | z.output<typeof comparisonOutputSchema>;
+type DocumentToolOutput = z.output<typeof readOutputSchema> | z.output<typeof comparisonOutputSchema>;
 type DocumentExcerpt = z.output<typeof excerptSchema>;
 
 export function createWritingDocumentTools(
@@ -79,14 +86,14 @@ export function createWritingDocumentTools(
   artifacts: ArtifactRepository
 ) {
   const documents = new WritingDocuments(root, artifacts);
-  function tool<Schema extends z.ZodType>(
+  function tool<Schema extends z.ZodType, Input>(
     name: string,
     description: string,
     schema: Schema,
     outputSchema: z.ZodType<DocumentToolOutput>,
-    canonicalize: (input: z.output<Schema>) => z.output<Schema>,
-    resources: (input: z.output<Schema>) => string[],
-    run: (input: z.output<Schema>, signal?: AbortSignal) => Promise<DocumentSourceResult>
+    canonicalize: (input: z.output<Schema>) => Input,
+    resources: (input: Input) => string[],
+    run: (input: Input, signal?: AbortSignal) => Promise<DocumentSourceResult>
   ) {
     return defineTool({
       name,
@@ -161,22 +168,22 @@ export function createWritingDocumentTools(
       : [fileScope(value.path), artifactScope(value.artifactId)];
   return [
     tool(
-      'read_document_section',
-      'Read a bounded original document section and Markdown headings. Duplicate headings require headingStart. UTF-16 offsets page within the selected section. retain stores these exact original bytes for later comparison.',
-      documentSectionSchema,
-      sectionOutputSchema,
-      (input) => ({ ...input, path: root.canonicalPath(input.path) }),
-      (input) => [fileScope(input.path)],
-      (input, signal) => documents.section(input, signal)
-    ),
-    tool(
-      'read_document_passage',
-      'Resolve an exact range or quotation at expectedSha256. Duplicate quotations require occurrence or a range. Returns original text and Unicode-scalar line/column ranges for edit_text. Retained artifact revisions are historical originals.',
-      documentPassageSchema,
-      passageOutputSchema,
-      (input) => ({ ...input, revision: revision(input.revision) }),
-      (input) => sourceScopes(input.revision),
-      (input, signal) => documents.passage(input, signal)
+      'read_document',
+      'Read a section with Markdown headings and UTF-16 paging. Use headingStart for duplicates and retain for later comparison. For an exact passage supply expectedSha256 and selector (quote with optional occurrence, or range), optionally artifactId for retained text. Omit section options for passages.',
+      readSchema,
+      readOutputSchema,
+      ({ path, expectedSha256, artifactId, selector, ...section }) => {
+        path = root.canonicalPath(path);
+        if (selector) {
+          if (!expectedSha256 || Object.keys(section).length)
+            throw new ToolInputError('Passages require expectedSha256 and exclude section options.');
+          return documentPassageSchema.parse({ revision: { path, expectedSha256, ...(artifactId && { artifactId }) }, selector });
+        }
+        if (artifactId) throw new ToolInputError('A retained revision requires a passage selector.');
+        return documentSectionSchema.parse({ path, ...(expectedSha256 && { expectedSha256 }), ...section });
+      },
+      input => 'revision' in input ? sourceScopes(input.revision) : [fileScope(input.path)],
+      (input, signal) => 'revision' in input ? documents.passage(input, signal) : documents.section(input, signal)
     ),
     tool(
       'compare_document_revisions',

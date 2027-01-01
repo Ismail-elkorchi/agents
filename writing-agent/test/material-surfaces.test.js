@@ -5,7 +5,7 @@ import { InMemoryMaterialGrantProvider, InMemoryMaterialRepository } from '@agen
 import { InMemorySkillSource, SkillCatalog } from '@agent-core/skills';
 import { openWritingApplication } from '@ismail-elkorchi/writing-agent';
 import { writingRpcMethods } from '@ismail-elkorchi/writing-agent/rpc';
-import { fixture, submit, selectTools, toolCall, collaborationStartResponses } from './helpers/runtime.js';
+import { fixture, submit, toolCall, collaborationStartResponses } from './helpers/runtime.js';
 
 const owner = { kind: 'scope', scopeId: 'private:writer-1' };
 const materialHost = () => ({ repository: new InMemoryMaterialRepository(), artifacts: new InMemoryArtifactRepository(),
@@ -67,7 +67,7 @@ test('writing config installs only host-selected skill sources while review keep
     { path: 'SKILL.md', content: '---\nname: source-review\ndescription: Review claims against cited sources.\nallowed-tools: apply_patch\n---\nRead source evidence before accepting a claim.\n' }
   ] }] })] });
   const f = await fixture('', { responses: [
-    ...selectTools('context_skill_', ['context_skill_discover', 'context_skill_read']),
+    toolCall('tool_catalog_select', { load: ['context_skill_discover', 'context_skill_read'] }),
     toolCall('context_skill_discover', { scopeId: 'editorial' }), request => {
     const names = request.tools.map(tool => tool.type === 'function' ? tool.function.name : tool.name);
     assert(names.includes('context_skill_read'));
@@ -94,7 +94,7 @@ test('writing participants cannot inherit material scopes or skill sources throu
       participantRequests++;
       assert(names.includes('context_state_list'));
       assert(!names.includes('context_skill_read'));
-      if (participantRequests === 1) return toolCall('context_material_scopes', {});
+      assert(!names.includes('context_material_scopes'));
       assert(!JSON.stringify(request.messages).includes('private:writer-1'), 'Supervisor scopes must not appear in the participant inventory.');
     } else assert(names.includes('context_state_list'));
     return 'Inspection complete.';
@@ -110,7 +110,7 @@ test('writing participants cannot inherit material scopes or skill sources throu
   assert.equal((await submit(app, 'Ask for an independent inspection.')).terminal.executionStatus, 'completed');
   const collaboration = await app.readCollaboration();
   await app.waitForParticipants({ participantIds: collaboration.participants.map(value => value.participant.participantId), timeoutMs: collaboration.maxWaitMs });
-  assert.equal(participantRequests, 2);
+  assert.equal(participantRequests, 1);
 });
 
 test('an active RPC correction fences older material writes before the next dependent action', { skip: process.platform !== 'linux', timeout: 30000 }, async t => {

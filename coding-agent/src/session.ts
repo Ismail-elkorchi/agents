@@ -435,7 +435,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
   const commandExecution = environment.commandExecution;
   const commandSupervisor = workspaceResources.commandExecution;
   const resourceReports = { repository: sessions, session, events, ownerId, command: commandSupervisor };
-  const contextTools = context.toolDefinitions();
+  const contextTools = context.toolDefinitions({ reservation: outputReservationPolicy });
   const resourceTool = createResourceReportTool(resourceReports);
   const optionalTools = new Set([
     resourceTool,

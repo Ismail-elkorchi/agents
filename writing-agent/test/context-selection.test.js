@@ -38,7 +38,7 @@ test('review mode exposes protected live context without acquiring document edit
         const configuredNames = request.tools.map(tool => tool.type === 'function' ? tool.function.name : tool.name);
         assert.ok(configuredNames.includes('context_inspect'));
         assert.ok(!configuredNames.includes('context_runtime_inspect'));
-        assert.match(JSON.stringify(request.messages), /tool_catalog_discover.*context_runtime_inspect/);
+        assert.match(JSON.stringify(request.messages), /tool_catalog_select.*context_runtime_inspect/);
         assert.ok(!configuredNames.includes('apply_patch'));
         assert(!request.tools.some(tool => ['apply_patch', 'edit_text'].includes(tool.type === 'function' ? tool.function.name : tool.name)));
         return 'Review context is available.';
