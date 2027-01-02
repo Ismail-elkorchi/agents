@@ -27,7 +27,7 @@ test('bounded history retrieval and invalid read budgets let Coding Agent contin
       }
       if (attempts === 4) {
         const failure = outputs.find((item) => item.call_id === 'invalid-budget');
-        assert.match(failure.output, /invalid_arguments/);
+        assert.match(failure.output, /Invalid arguments for history_find/);
         assert.match(failure.output, /requiredBytes/);
         return 'Inspection complete; the insufficient read budget was handled.';
       }
@@ -78,7 +78,8 @@ test('Coding Agent exposes live context sources before a committed window exists
       assert.equal(inspection.committedWindow, null);
       assert.equal(inspection.selection.status, 'available');
       assert(inspection.selection.items.some(item => item.type === 'input' && item.group.release === 'protected'));
-      assert(inspection.admission.inputIdentity);
+      assert.equal(inspection.admission.status, 'admitted');
+      assert.equal(inspection.admission.inputIdentity, undefined);
       return 'The current source selection is available.';
     });
     const fixture = await createWorkspace({ tools: ['read_files'], checks: [], files: {} });

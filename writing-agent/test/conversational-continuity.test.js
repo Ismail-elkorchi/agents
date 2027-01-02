@@ -29,7 +29,7 @@ test('workspace-free conversational application retains people, activities and e
       assert(names(request).includes('context_material_scopes'));
       assert(names(request).includes('context_skill_discover'));
       assert(!names(request).some(name => /shell|command|read_files|apply_patch/.test(name)));
-      return conversationTool('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: observations.map(value => ({ kind: 'create', ...value })) });
+      return conversationTool('context_transition', { saveOnly: true, owner, operations: observations.map(value => ({ kind: 'create', ...value })) });
     }, 'Saved the observations.'
   ] });
   t.after(() => first.close());
@@ -64,7 +64,7 @@ test('workspace-free conversational application retains people, activities and e
 test('similar names do not share scopes, and withdrawal changes read and selection truth', async t => {
   const materials = sharedHost();
   const first = await conversationalApplication({ principalId: 'alex-person-1', materials, responses: [
-    conversationTool('context_transition', { reason: 'Save narrative state.', saveOnly: true, owner, operations: [{ kind: 'create', text: 'Private person-one preference.' }] }), 'Saved.'
+    conversationTool('context_transition', { saveOnly: true, owner, operations: [{ kind: 'create', text: 'Private person-one preference.' }] }), 'Saved.'
   ] });
   t.after(() => first.close());
   completed(await first.submit('Remember my private preference.'));

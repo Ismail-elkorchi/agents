@@ -32,7 +32,8 @@ test('review mode exposes protected live context without acquiring document edit
         assert.equal(inspection.committedWindow, null);
         assert.equal(inspection.selection.status, 'available');
         assert(inspection.selection.items.some(item => item.type === 'input' && item.group.release === 'protected'));
-        assert(inspection.admission.inputIdentity);
+        assert.equal(inspection.admission.status, 'admitted');
+        assert.equal(inspection.admission.inputIdentity, undefined);
         assert.equal(inspection.operational, null, 'Source inspection intentionally omits the separate operational projection.');
         assert.equal(inspection.operationalCoverage, 'not_requested');
         const configuredNames = request.tools.map(tool => tool.type === 'function' ? tool.function.name : tool.name);
