@@ -18,7 +18,7 @@ export function checkedCommandScript(command, expectedOutput, afterCommand) {
     }
     assert.equal(process.status, 'exited', metadata);
     assert.equal(process.exitCode, 0, metadata);
-    assert.equal(process.outputCoverage, 'complete', metadata);
+    assert.equal(process.outputCoverage, undefined, metadata);
     assert.match(output.join('\n\n'), expectedOutput);
     return afterCommand;
   };
