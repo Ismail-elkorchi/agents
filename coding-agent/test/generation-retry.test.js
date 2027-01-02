@@ -106,3 +106,47 @@ test('exhausted Codex generation retries end the run and allow a new message',
     assert.equal(attempts, 4);
   }
 );
+
+test('OpenRouter reasoning runs have room for tools and leave failed drafts out of retries',
+  { skip: process.platform !== 'linux', timeout: 30_000 }, async t => {
+    const model = 'fixture/reasoner';
+    const requests = [];
+    const priorKey = process.env.OPENROUTER_API_KEY;
+    process.env.OPENROUTER_API_KEY = 'offline';
+    t.after(() => {
+      if (priorKey === undefined) delete process.env.OPENROUTER_API_KEY;
+      else process.env.OPENROUTER_API_KEY = priorKey;
+    });
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      if (String(url).endsWith('/models')) return Response.json({ data: [{
+        id: model, context_length: 1_048_576, top_provider: { max_completion_tokens: 393_216 },
+        architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+        supported_parameters: ['max_tokens', 'reasoning', 'tools'],
+        reasoning: { supported_efforts: ['low', 'none'] }
+      }] });
+      const request = JSON.parse(init.body);
+      requests.push(request);
+      const first = requests.length === 1;
+      const delta = first ? { reasoning: 'unfinished draft' } : { content: 'Done.' };
+      const payload = { id: 'r' + requests.length, model, choices: [{
+        delta, finish_reason: first ? 'length' : 'stop'
+      }] };
+      return new Response(`data: ${JSON.stringify(payload)}\n\ndata: [DONE]\n\n`,
+        { headers: { 'Content-Type': 'text/event-stream' } });
+    });
+    const f = await createWorkspace({ tools: ['read_files'], checks: [] });
+    await trust(f);
+    const app = await openCodingApplication({ root: f.root, stateRoot: f.stateRoot, provider: 'openrouter',
+      providerEndpoint: 'https://offline.invalid', model, reasoning: { strategy: 'effort', effort: 'low' } });
+    t.after(async () => { await app.close(); await f.close(); });
+    await app.start();
+    const first = await (await app.submit({ task: 'Create the page.' })).completion;
+    assert.equal(first.terminal.terminationReason, 'model_output_limit', JSON.stringify(first));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].max_tokens, 131_072);
+    const next = await (await app.submit({ task: 'Continue.' })).completion;
+    assert.equal(next.terminal.executionStatus, 'completed', JSON.stringify(next));
+    assert.equal(requests.length, 2);
+    assert.match(JSON.stringify(requests[1].messages), /Create the page/);
+    assert.doesNotMatch(JSON.stringify(requests[1].messages), /unfinished draft/);
+  });

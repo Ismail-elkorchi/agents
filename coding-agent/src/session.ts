@@ -689,7 +689,7 @@ async function composeCodingSession(options: CodingParticipantOptions) {
 }
 
 function defaultGenerationAllowance(profile: ModelProfile): number {
-  return generationAllowance(profile, profile.capabilities.reasoning ? 32_768 : 16_384);
+  return generationAllowance(profile, profile.capabilities.reasoning ? 131_072 : 16_384);
 }
 
 function workspaceContext(authority: CodingAuthority, displayRoot: string, directory: string): PromptContextItemInput {

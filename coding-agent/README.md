@@ -165,13 +165,13 @@ npm run verify:release
 
 
 
-The default reserves up to 32,768 output tokens for reasoning-capable models and
+The default reserves up to 131,072 output tokens for reasoning-capable models and
 16,384 for other models. Both defaults respect the advertised output limit and half the context window.
 `--max-output-tokens` overrides it. Context inspection reports the effective
 reservation and whether the endpoint enforces a cap. A reservation-only endpoint
 can exceed that amount; actual usage still counts against the continuing session
 budget. Reasoning can consume the entire output allowance. If that happens, increase
-the cap within model limits or split the task before retrying.
+the cap within model limits, split the task, or use `--reasoning-effort none` if the model supports disabling reasoning.
 
 Ordinary tool results have a 64 KiB presentation budget per call. Context controls
 use their own budget (8 KiB by default). Admission may shorten presentations further
